@@ -20,8 +20,10 @@ class CommunityService {
     }
     final docs = await Database.posts.find(filter).toList();
     docs.sort((a, b) =>
-      (b['createdAt'] as DateTime).compareTo(a['createdAt'] as DateTime));
-    return docs.skip((page - 1) * limit).take(limit)
+        (b['createdAt'] as DateTime).compareTo(a['createdAt'] as DateTime));
+    return docs
+        .skip((page - 1) * limit)
+        .take(limit)
         .map((d) => Map<String, dynamic>.from(d)..remove('authorId'))
         .toList();
   }
@@ -65,7 +67,9 @@ class CommunityService {
               'postId': postId,
               'status': {'\$ne': 'deleted'}
             }) ==
-            null) throw ArgumentError('Parent comment not found');
+            null) {
+      throw ArgumentError('Parent comment not found');
+    }
     final doc = {
       '_id': const Uuid().v4(),
       'postId': postId,
@@ -92,8 +96,9 @@ class CommunityService {
   static Future<bool> react(
       String collection, String id, String userId, String reaction) async {
     const allowed = ['like', 'love', 'helpful', 'dislike'];
-    if (!allowed.contains(reaction))
+    if (!allowed.contains(reaction)) {
       throw ArgumentError('Unsupported reaction');
+    }
     final col = collection == 'posts' ? Database.posts : Database.comments;
     final item = await col.findOne({'_id': id});
     if (item == null) return false;
@@ -123,8 +128,9 @@ class CommunityService {
     final pending =
         await Database.comments.find({'status': 'published'}).toList();
     var changed = 0;
-    if (Env.openAiKey.isEmpty)
+    if (Env.openAiKey.isEmpty) {
       throw StateError('OPENAI_API_KEY is not configured');
+    }
     for (final comment in pending) {
       final response = await http.post(
           Uri.https('api.openai.com', '/v1/chat/completions'),

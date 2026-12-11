@@ -36,7 +36,7 @@ Future<void> runApp() async {
     }
   });
   final server = await io.serve(handler, InternetAddress.anyIPv4, Env.port);
-  stdout.writeln('WhatNow API listening on ${server.port}');
+  stdout.writeln('WhatNow API listening on http://localhost:${server.port}');
   ProcessSignal.sigint.watch().listen((_) async {
     await Database.close();
     exit(0);

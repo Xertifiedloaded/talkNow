@@ -9,8 +9,9 @@ class CloudinaryService {
       {required List<int> bytes, required String filename}) async {
     if (Env.cloudName.isEmpty ||
         Env.cloudKey.isEmpty ||
-        Env.cloudSecret.isEmpty)
+        Env.cloudSecret.isEmpty) {
       throw StateError('Cloudinary is not configured');
+    }
     final timestamp =
         (DateTime.now().millisecondsSinceEpoch ~/ 1000).toString();
     final params = 'folder=whatnow&timestamp=$timestamp${Env.cloudSecret}';
@@ -27,8 +28,9 @@ class CloudinaryService {
           .add(http.MultipartFile.fromBytes('file', bytes, filename: filename));
     final response = await request.send();
     final text = await response.stream.bytesToString();
-    if (response.statusCode < 200 || response.statusCode >= 300)
+    if (response.statusCode < 200 || response.statusCode >= 300) {
       throw HttpException('Image upload failed');
+    }
     return Map<String, dynamic>.from(jsonDecode(text) as Map);
   }
 }

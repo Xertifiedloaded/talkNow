@@ -19,7 +19,6 @@ class ApiController {
         status: 201,
         headers: {'set-cookie': Auth.encodeCookie(token)});
   }
-
   static Future<Response> login(Request r) async {
     final b = await bodyJson(r);
     final u = await AuthService.login(
@@ -85,9 +84,9 @@ class ApiController {
       return jsonResponse({'message': 'Post not found'}, status: 404);
     }
     final comments = await Database.comments
-      .find({'postId': id, 'status': 'published'}).toList();
+        .find({'postId': id, 'status': 'published'}).toList();
     comments.sort((a, b) => DateTime.parse(a['createdAt'].toString())
-      .compareTo(DateTime.parse(b['createdAt'].toString())));
+        .compareTo(DateTime.parse(b['createdAt'].toString())));
     return jsonResponse({'post': post, 'comments': comments});
   }
 
@@ -203,5 +202,27 @@ class ApiController {
   static Future<Response> moderate(Request r) async {
     final result = await CommunityService.moderate();
     return jsonResponse({'moderation': result});
+  }
+
+  static Response home(Request request) {
+    return jsonResponse({
+      'success': true,
+      'message': 'Welcome to WhatNow API',
+      'status': 'running',
+      'version': '1.0.0',
+    });
+  }
+
+  static Response favicon(Request request) {
+    return Response(204);
+  }
+
+  static Response notFound(Request request, String ignored) {
+    return jsonResponse({
+      'success': false,
+      'message': 'Route not found',
+      'path': request.url.path,
+      'method': request.method,
+    }, status: 404);
   }
 }
