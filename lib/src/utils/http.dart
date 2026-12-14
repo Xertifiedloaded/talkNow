@@ -3,91 +3,95 @@ import 'dart:convert';
 
 import 'package:shelf/shelf.dart';
 
+dynamic normalizeJson(dynamic value) {
+  if (value is DateTime) {
+    return value.toUtc().toIso8601String();
+  }
+
+  if (value is Map) {
+    return value.map(
+      (key, item) => MapEntry(
+        key.toString(),
+        normalizeJson(item),
+      ),
+    );
+  }
+
+  if (value is Iterable) {
+    return value.map(normalizeJson).toList();
+  }
+
+  return value;
+}
+
 Response jsonResponse(
   Object? data, {
   int status = 200,
-  Map<String, String> headers = const {},
+  Map<String, Object>? headers,
 }) {
   return Response(
     status,
-    body: jsonEncode(
-      data,
-      toEncodable: (value) {
-        if (value is DateTime) {
-          return value.toUtc().toIso8601String();
-        }
-
-        throw UnsupportedError(
-          'Cannot encode ${value.runtimeType}',
-        );
-      },
-    ),
+    body: jsonEncode(normalizeJson(data)),
     headers: {
       'content-type': 'application/json; charset=utf-8',
-      ...headers,
+      'access-control-allow-origin': '*',
+      'access-control-allow-headers':
+          'Origin, Content-Type, Accept, Authorization',
+      'access-control-allow-methods':
+          'GET, POST, PUT, PATCH, DELETE, OPTIONS',
+      ...?headers,
     },
   );
 }
 
 Future<Map<String, dynamic>> bodyJson(Request request) async {
   final raw = await request.readAsString();
+  final body = raw.trim();
 
-  if (raw.isEmpty) {
-    return {};
+  if (body.isEmpty) {
+    return <String, dynamic>{};
   }
 
-  final value = jsonDecode(raw);
+  final contentType = request.headers['content-type']
+          ?.split(';')
+          .first
+          .trim()
+          .toLowerCase() ??
+      '';
 
-  if (value is! Map) {
-    throw FormatException('A JSON object is required');
+  if (contentType == 'application/x-www-form-urlencoded') {
+    return Uri.splitQueryString(body).map(
+      (key, value) => MapEntry(key, value as dynamic),
+    );
   }
 
-  return Map<String, dynamic>.from(value);
-}
-
-String? stringValue(Object? value) {
-  if (value is String && value.trim().isNotEmpty) {
-    return value.trim();
+  if (contentType.isNotEmpty &&
+      contentType != 'application/json' &&
+      !contentType.endsWith('+json')) {
+    throw const FormatException(
+      'Unsupported request format. Send JSON data.',
+    );
   }
 
-  return null;
-}
+  final cleanedBody = body.startsWith('\uFEFF')
+      ? body.substring(1)
+      : body;
 
-String? bearer(Request request) {
-  // Check Authorization header first.
-  final authorization = request.headers['authorization'];
+  dynamic decoded;
 
-  if (authorization != null) {
-    final parts = authorization.trim().split(RegExp(r'\s+'));
-
-    if (parts.length == 2 &&
-        parts[0].toLowerCase() == 'bearer' &&
-        parts[1].isNotEmpty) {
-      return parts[1];
-    }
+  try {
+    decoded = jsonDecode(cleanedBody);
+  } on FormatException {
+    throw const FormatException(
+      'Invalid JSON request body. Check the request data and try again.',
+    );
   }
 
-  // Check session cookie.
-  final cookieHeader = request.headers['cookie'];
-
-  if (cookieHeader == null || cookieHeader.isEmpty) {
-    return null;
+  if (decoded is! Map) {
+    throw const FormatException(
+      'A JSON object is required.',
+    );
   }
 
-  for (final cookie in cookieHeader.split(';')) {
-    final separator = cookie.indexOf('=');
-
-    if (separator <= 0) {
-      continue;
-    }
-
-    final name = cookie.substring(0, separator).trim();
-    final value = cookie.substring(separator + 1).trim();
-
-    if (name == 'whatnow_session') {
-      return value.isEmpty ? null : value;
-    }
-  }
-
-  return null;
+  return Map<String, dynamic>.from(decoded);
 }

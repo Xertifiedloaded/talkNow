@@ -1,4 +1,3 @@
-
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -17,9 +16,20 @@ class AuthService {
     final email = (data['email'] ?? '').toString().trim().toLowerCase();
     final password = (data['password'] ?? '').toString();
 
+    final requestedRole =
+        (data['role'] ?? 'member').toString().trim().toLowerCase();
+
     if (name.length < 2 || !email.contains('@') || password.length < 8) {
       throw ArgumentError(
         'Enter a valid name, email and password of at least 8 characters',
+      );
+    }
+
+    const allowedRoles = {'member', 'admin'};
+
+    if (!allowedRoles.contains(requestedRole)) {
+      throw ArgumentError(
+        'Invalid role. Allowed roles: member, admin',
       );
     }
 
@@ -27,16 +37,19 @@ class AuthService {
       throw StateError('An account with this email already exists');
     }
 
-    final user = {
+    final now = DateTime.now().toUtc();
+
+    final user = <String, dynamic>{
       '_id': const Uuid().v4(),
       'name': name,
       'email': email,
       'passwordHash': Auth.hashPassword(password),
-      'role': Env.adminEmails.contains(email) ? 'admin' : 'member',
+      'role': requestedRole,
       'provider': 'password',
       'avatarUrl': null,
       'status': 'active',
-      'createdAt': DateTime.now().toUtc(),
+      'createdAt': now,
+      'updatedAt': now,
     };
 
     await Database.users.insertOne(user);
@@ -53,6 +66,7 @@ class AuthService {
     });
 
     if (user == null ||
+        user['status'] == 'suspended' ||
         user['passwordHash'] == null ||
         !Auth.verifyPassword(password, user['passwordHash'])) {
       return null;
@@ -76,8 +90,7 @@ class AuthService {
 
     final claims = jsonDecode(response.body) as Map<String, dynamic>;
 
-    if (Env.googleClientId.isNotEmpty &&
-        claims['aud'] != Env.googleClientId) {
+    if (Env.googleClientId.isNotEmpty && claims['aud'] != Env.googleClientId) {
       throw ArgumentError('Google token audience mismatch');
     }
 
@@ -85,12 +98,14 @@ class AuthService {
       throw ArgumentError('Google email is not verified');
     }
 
-    final email = claims['email'].toString().toLowerCase();
+    final email = claims['email'].toString().trim().toLowerCase();
 
     var user = await Database.users.findOne({'email': email});
 
     if (user == null) {
-      user = {
+      final now = DateTime.now().toUtc();
+
+      user = <String, dynamic>{
         '_id': const Uuid().v4(),
         'name': claims['name'] ?? 'WhatNow member',
         'email': email,
@@ -98,9 +113,10 @@ class AuthService {
         'provider': 'google',
         'googleSub': claims['sub'],
         'avatarUrl': claims['picture'],
-        'role': Env.adminEmails.contains(email) ? 'admin' : 'member',
+        'role': 'member',
         'status': 'active',
-        'createdAt': DateTime.now().toUtc(),
+        'createdAt': now,
+        'updatedAt': now,
       };
 
       await Database.users.insertOne(user);
@@ -131,8 +147,8 @@ class AuthService {
       'userId': user['_id'],
       'tokenHash': hash,
       'expiresAt': DateTime.now().toUtc().add(
-        const Duration(minutes: 30),
-      ),
+            const Duration(minutes: 30),
+          ),
     });
 
     if (Env.sendGridKey.isNotEmpty && Env.mailFrom.isNotEmpty) {
@@ -205,6 +221,7 @@ class AuthService {
         '\$set': {
           'passwordHash': Auth.hashPassword(password),
           'provider': 'password',
+          'updatedAt': DateTime.now().toUtc(),
         },
       },
     );
